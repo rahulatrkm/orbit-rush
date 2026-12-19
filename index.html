@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#07111f">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <title>Orbit Rush</title>
+  <style>
+    :root { --cyan:#65e7ff; --yellow:#ffd166; --ink:#07111f; --panel:#101d31; }
+    * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+    html, body { width:100%; height:100%; overflow:hidden; }
+    body {
+      margin:0; background:#07111f; color:white;
+      font-family:Arial, Helvetica, sans-serif;
+      touch-action:none; user-select:none;
+    }
+    #app { position:relative; width:100%; height:100%; overflow:hidden; }
+    canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
+    .topbar {
+      position:absolute; z-index:5; top:max(12px,env(safe-area-inset-top)); left:12px; right:12px;
+      display:flex; align-items:center; justify-content:space-between; pointer-events:none;
+    }
+    .scorebox {
+      min-width:92px; padding:9px 13px; border:1px solid rgba(255,255,255,.12);
+      border-radius:16px; background:rgba(7,17,31,.72); backdrop-filter:blur(8px);
+    }
+    .scorebox small { display:block; color:#9bb1c9; font-size:9px; letter-spacing:1.4px; }
+    .scorebox strong { display:block; margin-top:2px; font-size:23px; line-height:1; }
+    .pause {
+      width:44px; height:44px; border:1px solid rgba(255,255,255,.14); border-radius:50%;
+      color:white; background:rgba(7,17,31,.72); font-size:17px; pointer-events:auto;
+    }
+    .overlay {
+      position:absolute; z-index:10; inset:0; display:grid; place-items:center;
+      padding:20px; background:linear-gradient(180deg,rgba(7,17,31,.35),rgba(7,17,31,.82));
+      backdrop-filter:blur(5px);
+    }
+    .overlay.hidden { display:none; }
+    .card {
+      width:min(390px,calc(100% - 12px)); padding:28px 24px 24px;
+      text-align:center; border:1px solid rgba(255,255,255,.12); border-radius:28px;
+      background:rgba(16,29,49,.94); box-shadow:0 20px 60px rgba(0,0,0,.45);
+    }
+    .orb {
+      width:74px; height:74px; margin:0 auto 15px; position:relative; border-radius:50%;
+      background:radial-gradient(circle at 35% 30%,#fff 0 4%,#65e7ff 8%,#458cff 38%,#273c85 68%,#101d31 69%);
+      box-shadow:0 0 30px rgba(101,231,255,.45);
+    }
+    .orb:after {
+      content:""; position:absolute; width:105px; height:24px; left:-16px; top:25px;
+      border:3px solid #ffd166; border-left-color:transparent; border-right-color:transparent;
+      border-radius:50%; transform:rotate(-12deg);
+    }
+    .card h1 { margin:0; font-size:38px; letter-spacing:-1.8px; }
+    .card h1 span { color:var(--cyan); }
+    .card p { min-height:42px; margin:10px 8px 20px; color:#b9c8da; line-height:1.5; font-size:14px; }
+    .primary {
+      width:100%; height:54px; border:0; border-radius:17px;
+      background:linear-gradient(135deg,#65e7ff,#4a8cff); color:#07111f;
+      font-size:16px; font-weight:800; box-shadow:0 8px 24px rgba(74,140,255,.28);
+    }
+    .stats { display:flex; justify-content:center; gap:34px; margin-bottom:16px; }
+    .stats strong { display:block; font-size:19px; } .stats small { color:#8fa7c1; }
+    .controls {
+      position:absolute; z-index:5; left:0; right:0; bottom:max(16px,env(safe-area-inset-bottom));
+      display:flex; justify-content:space-between; padding:0 18px; pointer-events:none;
+    }
+    .control {
+      width:68px; height:68px; border:1px solid rgba(255,255,255,.16); border-radius:50%;
+      background:rgba(16,29,49,.76); color:white; font-size:32px; backdrop-filter:blur(8px);
+      pointer-events:auto;
+    }
+    .control:active { background:rgba(101,231,255,.35); transform:scale(.94); }
+    @media (orientation:landscape) {
+      .card { width:430px; padding:18px 24px; }
+      .orb { width:58px; height:58px; margin-bottom:8px; }
+      .orb:after { width:84px; left:-13px; top:19px; }
+      .card h1 { font-size:31px; }
+      .card p { margin:6px 8px 12px; min-height:20px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <canvas id="canvas"></canvas>
+    <div class="topbar">
+      <div class="scorebox"><small>SCORE</small><strong id="score">0</strong></div>
+      <button class="pause" id="pause" aria-label="Pause">Ⅱ</button>
+    </div>
+    <div class="overlay" id="overlay">
+      <div class="card">
+        <div class="orb"></div>
+        <h1 id="title">ORBIT <span>RUSH</span></h1>
+        <p id="message">Avoid the asteroids and collect energy cores.</p>
+        <div class="stats" id="stats">
+          <div><strong id="best">0</strong><small>BEST</small></div>
+          <div><strong id="cores">0</strong><small>CORES</small></div>
+        </div>
+        <button class="primary" id="start">START RUN</button>
+      </div>
+    </div>
+    <div class="controls">
+      <button class="control" id="left" aria-label="Move left">‹</button>
+      <button class="control" id="right" aria-label="Move right">›</button>
+    </div>
+  </div>
+  <script>
+    const canvas=document.querySelector('#canvas'),ctx=canvas.getContext('2d');
+    const overlay=document.querySelector('#overlay'),title=document.querySelector('#title');
+    const message=document.querySelector('#message'),start=document.querySelector('#start');
+    const scoreEl=document.querySelector('#score'),bestEl=document.querySelector('#best'),coresEl=document.querySelector('#cores');
+    let W=0,H=0,dpr=1,running=false,paused=false,last=0,score=0,best=0,cores=0,invincible=0;
+    let shipX=0,shipY=0,targetX=0,speed=280,spawnTimer=.8,coreTimer=1.2,objects=[],stars=[];
+    best=Number(localStorage.getItem('orbitRushBest')||0);
+
+    function resize(){
+      dpr=Math.min(window.devicePixelRatio||1,2); const r=canvas.getBoundingClientRect();
+      W=r.width;H=r.height;canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+      shipY=H*.78;if(!shipX)shipX=W/2;targetX=shipX;
+    }
+    function reset(){
+      score=0;cores=0;speed=280;objects=[];invincible=1.5;
+      shipX=W/2;targetX=W/2;spawnTimer=.8;coreTimer=1.1;
+      scoreEl.textContent='0';stars=Array.from({length:90},()=>({x:Math.random()*W,y:Math.random()*H,z:.2+Math.random()*1}));
+      bestEl.textContent=best;coresEl.textContent='0';
+    }
+    function begin(){
+      reset();running=true;paused=false;overlay.classList.add('hidden');last=performance.now();
+    }
+    function end(){
+      running=false;paused=false;if(score>best){best=Math.floor(score);localStorage.setItem('orbitRushBest',best);}
+      title.innerHTML='MISSION <span>OVER</span>';message.textContent=`Distance ${Math.floor(score)} · Energy cores ${cores}`;
+      start.textContent='RUN AGAIN';bestEl.textContent=best;coresEl.textContent=cores;
+      overlay.classList.remove('hidden');
+    }
+    function togglePause(){
+      if(!running)return;
+      paused=!paused;
+      if(paused){title.textContent='PAUSED';message.textContent='The mission is waiting for you.';start.textContent='RESUME';overlay.classList.remove('hidden');}
+      else{overlay.classList.add('hidden');last=performance.now();}
+    }
+    function move(dx){if(running&&!paused)targetX=Math.max(42,Math.min(W-42,targetX+dx));}
+    function spawnAsteroid(){
+      const r=18+Math.random()*26;
+      objects.push({kind:'rock',x:r+Math.random()*(W-2*r),y:-r,s:r,vy:speed*(.72+Math.random()*.25),rot:Math.random()*6,vr:(Math.random()-.5)*2});
+    }
+    function spawnCore(){objects.push({kind:'core',x:30+Math.random()*(W-60),y:-30,s:13,vy:speed*.9,rot:0,vr:3});}
+
+    function update(dt){
+      if(!running||paused)return;
+      invincible=Math.max(0,invincible-dt);
+      shipX+=(targetX-shipX)*Math.min(1,dt*9);
+      score+=dt*12;speed=Math.min(520,280+score*.55);
+      scoreEl.textContent=Math.floor(score);
+      for(const s of stars){s.y+=s.z*speed*.13*dt;if(s.y>H){s.y=-3;s.x=Math.random()*W;}}
+      spawnTimer-=dt;if(spawnTimer<=0){spawnAsteroid();spawnTimer=Math.max(.32,1.05-score*.002)+Math.random()*.55;}
+      coreTimer-=dt;if(coreTimer<=0){spawnCore();coreTimer=1.4+Math.random()*1.5;}
+      for(const o of objects){
+        o.y+=o.vy*dt;o.rot+=o.vr*dt;
+        const dx=o.x-shipX,dy=o.y-shipY,hit=o.kind==='rock'?(Math.hypot(dx,dy)<o.s+20):(Math.hypot(dx,dy)<o.s+19);
+        if(hit){
+          o.dead=true;
+          if(o.kind==='core'){cores++;coresEl.textContent=cores;score+=25;}
+          else if(invincible<=0){end();return;}
+        }
+      }
+      objects=objects.filter(o=>!o.dead&&o.y<H+80);
+    }
+    function drawShip(){
+      ctx.save();ctx.translate(shipX,shipY);ctx.rotate((targetX-shipX)*.001);
+      if(invincible>0&&Math.floor(invincible*10)%2===0)ctx.globalAlpha=.45;
+      ctx.shadowBlur=24;ctx.shadowColor='#65e7ff';
+      ctx.fillStyle='#65e7ff';ctx.beginPath();ctx.moveTo(0,-25);ctx.lineTo(18,18);ctx.lineTo(7,14);ctx.lineTo(0,28);ctx.lineTo(-7,14);ctx.lineTo(-18,18);ctx.closePath();ctx.fill();
+      ctx.shadowBlur=0;ctx.fillStyle='#edfaff';ctx.beginPath();ctx.moveTo(0,-17);ctx.lineTo(8,9);ctx.lineTo(-8,9);ctx.closePath();ctx.fill();
+      ctx.fillStyle='#ffd166';ctx.beginPath();ctx.moveTo(-7,18);ctx.lineTo(0,39+Math.random()*8);ctx.lineTo(7,18);ctx.closePath();ctx.fill();ctx.restore();
+    }
+    function drawRock(o){
+      ctx.save();ctx.translate(o.x,o.y);ctx.rotate(o.rot);ctx.fillStyle='#606d82';ctx.strokeStyle='#8e9aab';ctx.lineWidth=2;
+      ctx.beginPath();for(let i=0;i<8;i++){const a=i*Math.PI/4,r=o.s*(.78+((i*37)%20)/100);const x=Math.cos(a)*r,y=Math.sin(a)*r;i?ctx.lineTo(x,y):ctx.moveTo(x,y);}ctx.closePath();ctx.fill();ctx.stroke();
+      ctx.fillStyle='#4a5568';ctx.beginPath();ctx.arc(-o.s*.25,-o.s*.15,o.s*.18,0,Math.PI*2);ctx.fill();ctx.restore();
+    }
+    function drawCore(o){
+      ctx.save();ctx.translate(o.x,o.y);ctx.rotate(o.rot);ctx.shadowBlur=18;ctx.shadowColor='#ffd166';ctx.fillStyle='#ffd166';
+      ctx.beginPath();ctx.moveTo(0,-o.s);ctx.lineTo(o.s*.7,-o.s*.3);ctx.lineTo(o.s*.7,o.s*.3);ctx.lineTo(0,o.s);ctx.lineTo(-o.s*.7,o.s*.3);ctx.lineTo(-o.s*.7,-o.s*.3);ctx.closePath();ctx.fill();ctx.restore();
+    }
+    function draw(){
+      const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#07111f');g.addColorStop(1,'#101d31');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+      for(const s of stars){ctx.globalAlpha=.35+s.z*.55;ctx.fillStyle='#d9f4ff';ctx.fillRect(s.x,s.y,s.z*1.8,s.z*2.2);}ctx.globalAlpha=1;
+      ctx.strokeStyle='rgba(101,231,255,.05)';ctx.lineWidth=1;
+      for(let x=0;x<W;x+=80){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+      for(const o of objects)o.kind==='rock'?drawRock(o):drawCore(o);
+      drawShip();
+    }
+    function loop(time){const dt=Math.min(.033,(time-last)/1000||0);last=time;update(dt);draw();requestAnimationFrame(loop);}
+    document.querySelector('#left').addEventListener('pointerdown',()=>move(-48));
+    document.querySelector('#right').addEventListener('pointerdown',()=>move(48));
+    document.querySelector('#pause').addEventListener('click',togglePause);
+    start.addEventListener('click',()=>paused?togglePause():begin());
+    window.addEventListener('keydown',e=>{
+      if(e.key==='ArrowLeft'||e.key==='a')move(-48);
+      if(e.key==='ArrowRight'||e.key==='d')move(48);
+      if(e.key==='Escape'||e.key==='p')togglePause();
+      if(e.key==='Enter'&&!running)begin();
+    });
+    window.addEventListener('resize',resize);
+    resize();reset();draw();requestAnimationFrame(loop);
+    if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+  </script>
+</body>
+</html>
